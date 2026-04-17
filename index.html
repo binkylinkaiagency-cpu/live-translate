@@ -422,17 +422,13 @@
     if (!text) return;
     setStatus('translating');
     try {
-      const res = await fetch('https://rica-reaches-independent-duration.trycloudflare.com', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text:
-          `Translate this Indonesian text to English. Return ONLY the English translation, nothing else:\n\n${text}`
-        }] }] })
-      });
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=id&tl=en&dt=t&q=${encodeURIComponent(text)}`;
+      const res  = await fetch(url);
       const data = await res.json();
-      showTranslation(data.candidates[0].content.parts[0].text.trim());
+      const translated = data[0].map(s => s[0]).join('');
+      showTranslation(translated);
     } catch(e) {
-      showTranslation('⚠️ Translation service offline — check connection');
+      showTranslation('⚠️ Translation failed — check internet connection');
     }
     if (isListening) setStatus('listening');
     else setStatus('');
