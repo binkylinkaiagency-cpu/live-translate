@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Translate — ID › EN</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=Noto+Sans:wght@300;400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0c10;
+      --surface: #111318;
+      --gold: #c9a84c;
+      --gold-dim: rgba(201,168,76,0.15);
+      --white: #f0ede6;
+      --dim: rgba(240,237,230,0.35);
+      --font-display: 'Playfair Display', Georgia, serif;
+      --font-ui: 'Noto Sans', sans-serif;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--white);
+      font-family: var(--font-ui);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Subtle grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.5;
+    }
+
+    #app {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* Top bar */
+    #topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 28px;
+      border-bottom: 1px solid rgba(201,168,76,0.15);
+      flex-shrink: 0;
+    }
+
+    #topbar .brand {
+      font-family: var(--font-display);
+      font-size: 14px;
+      letter-spacing: 2px;
+      color: var(--gold);
+      text-transform: uppercase;
+    }
+
+    #status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #333;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+
+    #status-dot.listening {
+      background: var(--gold);
+      box-shadow: 0 0 0 4px rgba(201,168,76,0.2), 0 0 12px rgba(201,168,76,0.6);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+
+    #status-dot.translating {
+      background: #60a5fa;
+      box-shadow: 0 0 12px rgba(96,165,250,0.6);
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    /* Main display */
+    #display {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 60px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Decorative corner lines */
+    #display::before, #display::after {
+      content: '';
+      position: absolute;
+      width: 80px;
+      height: 80px;
+      border-color: rgba(201,168,76,0.2);
+      border-style: solid;
+    }
+    #display::before {
+      top: 24px; left: 24px;
+      border-width: 1px 0 0 1px;
+    }
+    #display::after {
+      bottom: 24px; right: 24px;
+      border-width: 0 1px 1px 0;
+    }
+
+    #translation-text {
+      font-family: var(--font-display);
+      font-size: clamp(36px, 7vw, 96px);
+      font-weight: 700;
+      line-height: 1.2;
+      color: var(--white);
+      max-width: 1100px;
+      transition: opacity 0.3s;
+      text-shadow: 0 2px 40px rgba(0,0,0,0.5);
+    }
+
+    #translation-text.empty {
+      color: var(--dim);
+      font-weight: 400;
+      font-style: italic;
+      font-size: clamp(24px, 4vw, 48px);
+    }
+
+    #translation-text.fade-in {
+      animation: fadeIn 0.4s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    #source-text {
+      margin-top: 28px;
+      font-size: clamp(14px, 2vw, 20px);
+      color: var(--dim);
+      font-weight: 300;
+      letter-spacing: 0.3px;
+      max-width: 900px;
+      line-height: 1.5;
+      min-height: 28px;
+      font-style: italic;
+    }
+
+    #interim-text {
+      margin-top: 12px;
+      font-size: clamp(12px, 1.5vw, 16px);
+      color: rgba(201,168,76,0.5);
+      font-weight: 300;
+      min-height: 22px;
+      letter-spacing: 0.3px;
+    }
+
+    /* Bottom controls */
+    #controls {
+      padding: 24px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      flex-shrink: 0;
+    }
+
+    #start-btn {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 16px 40px;
+      border-radius: 50px;
+      border: 1px solid var(--gold);
+      background: var(--gold-dim);
+      color: var(--gold);
+      font-family: var(--font-ui);
+      font-size: 15px;
+      font-weight: 400;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.25s ease;
+    }
+
+    #start-btn:hover {
+      background: rgba(201,168,76,0.25);
+      box-shadow: 0 0 24px rgba(201,168,76,0.2);
+    }
+
+    #start-btn.active {
+      background: var(--gold);
+      color: #0a0c10;
+      box-shadow: 0 0 32px rgba(201,168,76,0.4);
+    }
+
+    #start-btn .btn-icon {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    #start-btn.active .btn-icon {
+      border-radius: 2px;
+      animation: none;
+    }
+
+    #clear-btn {
+      padding: 12px 24px;
+      border-radius: 50px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: transparent;
+      color: var(--dim);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    #clear-btn:hover {
+      border-color: rgba(255,255,255,0.25);
+      color: var(--white);
+    }
+
+    #font-size-controls {
+      display: flex;
+      gap: 8px;
+    }
+
+    .fs-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.1);
+      background: transparent;
+      color: var(--dim);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .fs-btn:hover {
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    /* No support warning */
+    #no-support {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: var(--bg);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 16px;
+      z-index: 100;
+      text-align: center;
+      padding: 40px;
+    }
+    #no-support h2 {
+      font-family: var(--font-display);
+      font-size: 28px;
+      color: var(--gold);
+    }
+    #no-support p {
+      color: var(--dim);
+      max-width: 400px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<div id="no-support">
+  <h2>Browser not supported</h2>
+  <p>Please use Google Chrome or Microsoft Edge for live speech recognition.</p>
+</div>
+
+<div id="app">
+  <div id="topbar">
+    <div class="brand">Live Translate &nbsp;·&nbsp; ID › EN</div>
+    <div id="status-dot"></div>
+  </div>
+
+  <div id="display">
+    <div id="translation-text" class="empty">Tap start to begin listening…</div>
+    <div id="source-text"></div>
+    <div id="interim-text"></div>
+  </div>
+
+  <div id="controls">
+    <div id="font-size-controls">
+      <button class="fs-btn" onclick="changeFontSize(-8)" title="Smaller">−</button>
+      <button class="fs-btn" onclick="changeFontSize(8)" title="Larger">+</button>
+    </div>
+
+    <button id="start-btn" onclick="toggleListening()">
+      <div class="btn-icon"></div>
+      <span id="btn-label">Start Listening</span>
+    </button>
+
+    <button id="clear-btn" onclick="clearAll()">Clear</button>
+  </div>
+</div>
+
+<script>
+  const translationEl = document.getElementById('translation-text');
+  const sourceEl      = document.getElementById('source-text');
+  const interimEl     = document.getElementById('interim-text');
+  const startBtn      = document.getElementById('start-btn');
+  const btnLabel      = document.getElementById('btn-label');
+  const statusDot     = document.getElementById('status-dot');
+
+  let recognition = null;
+  let isListening = false;
+  let translateTimer = null;
+  let lastFinalText = '';
+  let customFontSize = null;
+
+  // Check support
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    document.getElementById('no-support').style.display = 'flex';
+  }
+
+  function setStatus(state) {
+    statusDot.className = '';
+    if (state) statusDot.classList.add(state);
+  }
+
+  function toggleListening() {
+    if (isListening) {
+      stopListening();
+    } else {
+      startListening();
+    }
+  }
+
+  function startListening() {
+    if (!SpeechRecognition) return;
+
+    recognition = new SpeechRecognition();
+    recognition.lang = 'id-ID';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isListening = true;
+      setStatus('listening');
+      startBtn.classList.add('active');
+      btnLabel.textContent = 'Listening…';
+      if (translationEl.classList.contains('empty')) {
+        translationEl.textContent = '';
+        translationEl.classList.remove('empty');
+      }
+    };
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      let final = '';
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          final += transcript + ' ';
+        } else {
+          interim += transcript;
+        }
+      }
+
+      if (interim) {
+        interimEl.textContent = interim;
+      }
+
+      if (final.trim()) {
+        lastFinalText = final.trim();
+        sourceEl.textContent = lastFinalText;
+        interimEl.textContent = '';
+
+        clearTimeout(translateTimer);
+        translateTimer = setTimeout(() => translate(lastFinalText), 200);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === 'no-speech') return;
+      if (event.error === 'aborted') return;
+      console.error('Speech error:', event.error);
+    };
+
+    recognition.onend = () => {
+      // Auto-restart if still supposed to be listening
+      if (isListening) {
+        try { recognition.start(); } catch(e) {}
+      } else {
+        setStatus('');
+        startBtn.classList.remove('active');
+        btnLabel.textContent = 'Start Listening';
+      }
+    };
+
+    recognition.start();
+  }
+
+  function stopListening() {
+    isListening = false;
+    if (recognition) {
+      recognition.stop();
+      recognition = null;
+    }
+    interimEl.textContent = '';
+    setStatus('');
+    startBtn.classList.remove('active');
+    btnLabel.textContent = 'Start Listening';
+  }
+
+  async function translate(text) {
+    if (!text.trim()) return;
+    setStatus('translating');
+
+    try {
+      // MyMemory free API — no key required
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=id|en`;
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (data.responseStatus === 200) {
+        const translated = data.responseData.translatedText;
+        showTranslation(translated);
+      } else {
+        // Fallback: try Gemini proxy
+        await translateWithGemini(text);
+      }
+    } catch (e) {
+      await translateWithGemini(text);
+    }
+
+    if (isListening) setStatus('listening');
+    else setStatus('');
+  }
+
+  async function translateWithGemini(text) {
+    try {
+      const res = await fetch('https://rica-reaches-independent-duration.trycloudflare.com', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text:
+          `Translate this Indonesian text to English. Return ONLY the English translation, nothing else:\n\n${text}`
+        }] }] })
+      });
+      const data = await res.json();
+      const translated = data.candidates[0].content.parts[0].text.trim();
+      showTranslation(translated);
+    } catch (e) {
+      showTranslation('[Translation unavailable — check connection]');
+    }
+  }
+
+  function showTranslation(text) {
+    translationEl.classList.remove('empty', 'fade-in');
+    void translationEl.offsetWidth; // reflow for re-trigger
+    translationEl.classList.add('fade-in');
+    translationEl.textContent = text;
+  }
+
+  function clearAll() {
+    stopListening();
+    translationEl.classList.add('empty');
+    translationEl.textContent = 'Tap start to begin listening…';
+    sourceEl.textContent = '';
+    interimEl.textContent = '';
+    lastFinalText = '';
+  }
+
+  function changeFontSize(delta) {
+    const current = customFontSize || parseFloat(getComputedStyle(translationEl).fontSize);
+    customFontSize = Math.min(160, Math.max(24, current + delta));
+    translationEl.style.fontSize = customFontSize + 'px';
+  }
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && e.target === document.body) {
+      e.preventDefault();
+      toggleListening();
+    }
+    if (e.code === 'Escape') clearAll();
+    if (e.key === '+' || e.key === '=') changeFontSize(8);
+    if (e.key === '-') changeFontSize(-8);
+  });
+</script>
+
+</body>
+</html>
