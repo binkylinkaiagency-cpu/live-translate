@@ -422,30 +422,17 @@
     if (!text) return;
     setStatus('translating');
     try {
-      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=id|en`;
-      const res  = await fetch(url);
-      const data = await res.json();
-      if (data.responseStatus === 200 && data.responseData.translatedText) {
-        showTranslation(data.responseData.translatedText);
-        if (isListening) setStatus('listening');
-        else setStatus('');
-        return;
-      }
-    } catch(e) {}
-
-    // Gemini fallback
-    try {
       const res = await fetch('https://rica-reaches-independent-duration.trycloudflare.com', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ contents: [{ parts: [{ text:
-          `Translate this Indonesian text to English. Return ONLY the English translation:\n\n${text}`
+          `Translate this Indonesian text to English. Return ONLY the English translation, nothing else:\n\n${text}`
         }] }] })
       });
       const data = await res.json();
       showTranslation(data.candidates[0].content.parts[0].text.trim());
     } catch(e) {
-      showTranslation('[Translation unavailable]');
+      showTranslation('⚠️ Translation service offline — check connection');
     }
     if (isListening) setStatus('listening');
     else setStatus('');
